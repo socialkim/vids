@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상상 번역기 · 내 상상을 영상 프롬프트로</title>
+<meta name="description" content="말로 던진 상상을 구글 비즈(Google Vids)에 붙여 넣을 15초 영상 3컷 프롬프트로 바꿔 주는 도구. 한 줄 상상, 골라 담기, 묻고 답하기 세 가지 방식.">
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --ink-1:#16211c; --ink-2:#47524c; --ink-3:#7d8782;
+  --bg:#f5f3ec; --surface:#ffffff; --line:#e2dfd5;
+  --accent:#1f5a44; --accent-ink:#ffffff;
+  --neg:#c2410c; --neg-bg:#fff3ea;
+  --board:#1d4a39; --chalk:#f3f0e4; --mark:#f2cd5c;
+  --fs-h1:32px; --fs-h2:20px; --fs-lg:16px; --fs-base:15px; --fs-sm:13px;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html{font-size:16px}
+body{margin:0;background:var(--bg);color:var(--ink-1);
+  font-family:Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  font-size:var(--fs-base);line-height:1.65;word-break:keep-all}
+body.big{zoom:1.25}
+.wrap{max-width:1120px;margin:0 auto;padding:32px 32px 96px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:24px}
+h1{font-size:var(--fs-h1);line-height:1.25;margin:0;letter-spacing:-.5px}
+.lead{margin:6px 0 0;color:var(--ink-2);font-size:var(--fs-lg)}
+h2{font-size:var(--fs-h2);margin:0 0 12px;letter-spacing:-.3px}
+h2 small{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);margin-left:8px}
+section{margin-top:48px}
+.sm{font-size:var(--fs-sm);color:var(--ink-3)}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.btn{background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:12px 20px;font-size:var(--fs-lg);font-weight:600}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.btn.small{padding:8px 14px;font-size:var(--fs-base)}
+.link{color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-size:var(--fs-sm)}
+
+/* 상상하기 전에 */
+.before{background:var(--neg-bg);border-radius:var(--r);padding:14px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.before b{color:var(--neg)}
+.before span{white-space:nowrap}
+.before .x{color:var(--neg);font-weight:700;margin-right:4px}
+
+/* 맛 카드 */
+.genres{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+.genre{position:relative;text-align:left;background:var(--surface);border-radius:var(--r);padding:12px 14px;box-shadow:inset 0 0 0 1px var(--line)}
+.genre b{display:block;font-size:var(--fs-lg);font-weight:600}
+.genre span{display:block;font-size:var(--fs-sm);color:var(--ink-3);line-height:1.4;margin-top:2px}
+.genre[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--accent);background:#eef5f1}
+.genre i{position:absolute;right:10px;top:-9px;background:var(--accent);color:#fff;font-style:normal;font-size:var(--fs-sm);padding:0 8px;border-radius:9px;line-height:20px}
+
+/* 입력 */
+.tabs{display:flex;gap:4px;margin-bottom:-1px}
+.tab{padding:10px 18px;border-radius:var(--r) var(--r) 0 0;color:var(--ink-2);font-size:var(--fs-lg);font-weight:600}
+.tab[aria-selected="true"]{background:var(--surface);color:var(--ink-1)}
+.panel{background:var(--surface);border-radius:0 var(--r) var(--r) var(--r);padding:24px}
+.panel[hidden]{display:none}
+textarea,input[type=text],select{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff;color:var(--ink-1)}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+#idea{font-size:20px;min-height:92px;resize:vertical}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.row.top{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:#f0eee6;border-radius:999px;padding:5px 12px;font-size:var(--fs-sm);color:var(--ink-2)}
+.chip:hover{background:#e4e1d6}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px 16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
+label.f{display:block;font-size:var(--fs-sm);color:var(--ink-3)}
+label.f>*{margin-top:4px}
+.warns{margin-top:12px;display:grid;gap:6px}
+.warn{background:var(--neg-bg);border-radius:10px;padding:8px 14px;font-size:var(--fs-sm);color:#7c2d12}
+.warn b{color:var(--neg)}
+
+/* 묻고 답하기 */
+.chat{display:grid;gap:10px;max-width:760px}
+.q{background:#eef5f1;border-radius:4px 14px 14px 14px;padding:10px 14px;justify-self:start;font-weight:600}
+.a{background:var(--accent);color:#fff;border-radius:14px 4px 14px 14px;padding:10px 14px;justify-self:end}
+.answerbox{display:grid;gap:8px}
+
+/* 설정 바 */
+.opts{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 12px;margin-top:20px}
+.check{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--ink-2);margin-top:12px}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+
+/* 칠판 */
+.board{background:var(--board);color:var(--chalk);border-radius:16px;padding:28px}
+.board h2{color:#fff}
+.board h2 small{color:#b9cfc5}
+.board .sm{color:#b9cfc5}
+.cuts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+.cuts.one{grid-template-columns:1fr}
+.cut{background:rgba(255,255,255,.07);border-radius:var(--r);padding:16px;display:flex;flex-direction:column}
+.cut h3{margin:0 0 8px;font-size:var(--fs-lg);display:flex;justify-content:space-between;align-items:baseline}
+.cut h3 span{font-size:var(--fs-sm);font-weight:400;color:#b9cfc5}
+.cut pre{margin:0 0 12px;white-space:pre-wrap;font:inherit;font-size:var(--fs-sm);line-height:1.6;flex:1}
+.cut pre mark{background:none;color:var(--mark)}
+.copy{background:var(--chalk);color:var(--board);border-radius:10px;padding:11px;font-size:var(--fs-lg);font-weight:700}
+.copy.done{background:var(--mark)}
+.board .btn{background:var(--chalk);color:var(--board)}
+.board .btn.ghost{background:transparent;color:var(--chalk);box-shadow:inset 0 0 0 1.5px var(--chalk)}
+.set{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:20px;font-size:var(--fs-base)}
+.set b{color:var(--mark)}
+.steps{margin:20px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;counter-reset:s}
+.steps li{counter-increment:s;font-size:var(--fs-sm);color:#d6e3dc}
+.steps li::before{content:counter(s);display:block;font-size:var(--fs-h2);font-weight:700;color:var(--mark)}
+
+/* 안내 */
+.guide{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 32px}
+.guide h3{font-size:var(--fs-lg);margin:0 0 8px}
+.guide ul{margin:0;padding-left:18px}
+.guide li{margin-bottom:6px;color:var(--ink-2)}
+.guide li b{color:var(--ink-1)}
+.guide .no h3{color:var(--neg)}
+.guide .yes h3{color:var(--accent)}
+footer{margin-top:48px;color:var(--ink-3);font-size:var(--fs-sm)}
+@media (max-width:860px){
+  .wrap{padding:20px 16px 72px}
+  header{flex-direction:column;align-items:flex-start}
+  .cuts,.guide,.steps,.grid3,.grid2{grid-template-columns:1fr}
+  .opts{grid-template-columns:repeat(2,1fr)}
+  .tab{padding:10px 12px;font-size:var(--fs-base)}
+  .panel{padding:16px}
+  .board{padding:20px 16px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>상상 번역기</h1>
+      <p class="lead">말로 던진 상상을, 영상 AI가 알아듣는 15초짜리 프롬프트 세 편으로 바꿉니다.</p>
+    </div>
+    <div class="row top">
+      <button class="btn ghost small" id="bigBtn" type="button">크게 보기</button>
+      <a class="btn small" href="https://vids.new" target="_blank" rel="noopener">구글 비즈 열기</a>
+    </div>
+  </header>
+
+  <div class="before" id="before">
+    <b>상상하기 전에</b>
+    <span><span class="x">✕</span>실제 사람·유명인 얼굴</span>
+    <span><span class="x">✕</span>유명 캐릭터·상표·기존 노래</span>
+    <span><span class="x">✕</span>다치는 장면·술·담배</span>
+    <span><span class="x">✕</span>화면 속 글자</span>
+    <a class="link" href="#guide">왜 안 되는지, 대신 뭘 하면 되는지</a>
+  </div>
+
+  <section style="margin-top:32px">
+    <h2>1. 어떤 맛으로 만들까 <small>하나 고르면 그림체·카메라·소리가 따라옵니다</small></h2>
+    <div class="genres" id="genres"></div>
+  </section>
+
+  <section>
+    <h2>2. 상상을 넣는다 <small>편한 방식 하나만</small></h2>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="quick" aria-selected="true">한 줄 상상</button>
+      <button class="tab" role="tab" data-tab="pick" aria-selected="false">골라 담기</button>
+      <button class="tab" role="tab" data-tab="ask" aria-selected="false">묻고 답하기</button>
+    </div>
+
+    <div class="panel" id="p-quick">
+      <textarea id="idea" placeholder="예: 곰이 새벽에 부엌에서 몰래 라면 끓이다 걸림"></textarea>
+      <div class="row">
+        <span class="sm">이 맛의 예시</span>
+        <div class="chips" id="examples"></div>
+      </div>
+      <div class="row">
+        <input type="text" id="lastline" placeholder="마지막 한마디 (선택) 예: 딱 한 입만" style="flex:1;min-width:220px">
+        <button class="btn" id="goQuick" type="button">프롬프트로 번역</button>
+      </div>
+      <p class="sm" style="margin:10px 0 0">처음, 사건, 결말을 쉼표나 화살표(→)로 나눠 쓰면 세 편에 하나씩 들어갑니다. 한 문장만 써도 됩니다.</p>
+    </div>
+
+    <div class="panel" id="p-pick" hidden>
+      <div class="grid3">
+        <label class="f">누가<select id="pkHero"></select></label>
+        <label class="f">어디서<select id="pkPlace"></select></label>
+        <label class="f">무슨 일이<select id="pkEvent"></select></label>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="dice" type="button">주사위 굴리기</button>
+        <button class="btn" id="goPick" type="button">프롬프트로 번역</button>
+      </div>
+    </div>
+
+    <div class="panel" id="p-ask" hidden>
+      <div class="chat" id="chat"></div>
+      <div class="answerbox" id="answerbox" style="margin-top:16px;max-width:760px">
+        <div class="chips" id="askChips"></div>
+        <div class="row top">
+          <input type="text" id="askInput" placeholder="직접 써도 됩니다" style="flex:1;min-width:200px">
+          <button class="btn small" id="askSend" type="button">답하기</button>
+          <button class="btn ghost small" id="askSkip" type="button">알아서 해 줘</button>
+        </div>
+      </div>
+      <div class="row"><button class="link" id="askReset" type="button">처음부터 다시</button></div>
+    </div>
+
+    <div class="warns" id="warns" aria-live="polite"></div>
+
+    <div class="opts">
+      <label class="f">주인공<select id="oHero"></select></label>
+      <label class="f">장소<select id="oPlace"></select></label>
+      <label class="f">시간<select id="oTime"></select></label>
+      <label class="f">그림체<select id="oLook"></select></label>
+      <label class="f">길이<select id="oLen"><option>15초</option><option>10초</option><option>8초</option></select></label>
+      <label class="f">화면<select id="oRatio"><option value="가로">가로</option><option value="세로">세로</option></select></label>
+    </div>
+    <div class="row" style="margin-top:0;gap:24px">
+      <label class="check"><input type="checkbox" id="oSeries" checked>세 편으로 나누기 (끄면 한 편)</label>
+      <label class="check"><input type="checkbox" id="oRef">주인공 그림을 '소재'로 같이 넣을 거예요</label>
+    </div>
+  </section>
+
+  <section class="board" id="board" hidden>
+    <h2>3. 칠판에서 베껴 간다 <small id="heard"></small></h2>
+    <div class="cuts" id="cuts"></div>
+    <p class="sm" style="margin:12px 0 0"><span style="color:var(--mark)">노란 줄</span>은 세 편에 똑같이 들어가는 부분입니다. 영상 AI는 앞 편을 기억하지 못해서, 같은 말을 매번 다시 적어야 주인공이 바뀌지 않습니다.</p>
+    <div class="set" id="set"></div>
+    <ol class="steps">
+      <li>편마다 <b>복사</b>를 누른다</li>
+      <li>비즈에서 <b>AI 동영상 만들기</b>를 열고 붙여 넣는다</li>
+      <li>길이와 화면을 맞추고 <b>생성</b>. 한 편에 1분쯤 걸리고, 그동안 입력 칸은 잠긴다</li>
+      <li>마음에 들면 바로 <b>삽입</b>, 이어서 <b>새 장면에 삽입</b>. 안 넣고 탭을 닫으면 사라진다</li>
+    </ol>
+    <div class="row" style="margin-top:24px">
+      <a class="btn" href="https://vids.new" target="_blank" rel="noopener">구글 비즈 열기</a>
+      <button class="btn ghost" id="copyAll" type="button">세 편 한꺼번에 복사</button>
+      <button class="btn ghost" id="copyMeta" type="button">AI에게 더 다듬어 달라고 하기</button>
+    </div>
+    <p class="sm" id="metaHint" style="margin:8px 0 0" hidden>부탁하는 글을 복사했습니다. 제미나이나 챗GPT 대화창에 붙여 넣으면 같은 틀로 더 자세히 써 줍니다.</p>
+  </section>
+
+  <section id="guide">
+    <h2>되는 것과 안 되는 것 <small>구글 비즈 도움말과 구글 생성형 AI 사용 정책 기준</small></h2>
+    <div class="guide">
+      <div class="no">
+        <h3>정책으로 막히는 것</h3>
+        <ul>
+          <li><b>실제 사람</b>. 유명인 이름이나 닮은 얼굴은 생성이 거부될 수 있습니다. 동물이나 로봇으로 바꾸고 말투와 소품만 살립니다.</li>
+          <li><b>유명 캐릭터, 상표, 기존 노래</b>. 이름 대신 생김새와 분위기로 씁니다. "신나는 트로트풍 음악"처럼.</li>
+          <li><b>다치거나 싸우는 장면, 놀리고 깎아내리는 내용</b>. 넘어지기, 물벼락 같은 몸 개그로 바꿉니다.</li>
+          <li><b>선정적인 장면, 술, 담배, 약물</b>.</li>
+          <li><b>실제처럼 보이는 어린이</b>. 아기 동물로 바꿉니다.</li>
+          <li><b>진짜 뉴스나 실제 인물의 발언처럼 속이는 영상</b>.</li>
+        </ul>
+      </div>
+      <div class="no">
+        <h3>막히진 않지만 잘 안 나오는 것</h3>
+        <ul>
+          <li><b>화면 속 글자</b>. 간판, 자막, 칠판 글씨는 깨집니다. 시계 숫자나 과자 봉지 글씨가 저절로 생기기도 합니다. 글자는 편집에서 넣습니다.</li>
+          <li><b>긴 대사</b>. 15초에 한두 문장이 한계입니다. 한 편에 한 사람만 말하게 합니다.</li>
+          <li><b>한 편에 여러 사건</b>. 한 편에는 한 가지 일만 넣습니다. 이야기를 한 줄로만 주면 편마다 처음부터 다시 보여 줄 때가 있으니, 처음·사건·결말을 나눠 쓰는 쪽이 낫습니다.</li>
+          <li><b>편마다 달라지는 주인공</b>. 생김새와 옷을 매번 똑같이 적습니다.</li>
+          <li><b>정확한 숫자</b>. "정확히 일곱 마리" 같은 수는 자주 틀립니다.</li>
+          <li><b>횟수와 시간</b>. 한 달에 만들 수 있는 개수가 정해져 있고(도움말 기준 50개), 15초 한 편에 1분쯤 걸립니다. 다시 만들기를 아낍니다.</li>
+        </ul>
+      </div>
+      <div class="yes">
+        <h3>그림을 넣으면 되는 것</h3>
+        <ul>
+          <li><b>소재</b>. 프롬프트 칸 아래 '소재'에 그림을 3장까지 넣을 수 있습니다(드라이브, 포토, 내 컴퓨터). 주인공 그림, 소품, 옷, 장소 사진을 넣고 "이 그림의 캐릭터가…"라고 씁니다.</li>
+          <li><b>같은 그림을 세 편에 모두</b>. 주인공 그림 한 장을 편마다 넣으면 얼굴이 훨씬 덜 바뀝니다.</li>
+          <li><b>애니메이션</b>. 그림 한 장(jpg, png)을 움직이게 합니다. 이때는 장면을 다시 설명하지 말고 움직임만 씁니다.</li>
+          <li><b>연장하기</b>. 만든 편 아래 '연장하기'를 누르고 "그런 다음 …"으로 이어 씁니다.</li>
+          <li><b>사람 사진은 조심</b>. 실제 얼굴 사진은 막힐 수 있습니다. 손그림이나 캐릭터 그림이 안전합니다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    비공식 도구입니다. 구글 비즈의 화면과 한도는 바뀔 수 있습니다. 이 페이지는 입력한 내용을 어디에도 보내지 않고 브라우저 안에서만 문장을 조립합니다.
+  </footer>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const el = (t, a = {}, h = '') => { const e = document.createElement(t); for (const k in a) e.setAttribute(k, a[k]); e.innerHTML = h; return e; };
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+// 받침에 따라 조사 고르기
+function josa(w, a, b) { const c = w.charCodeAt(w.length - 1); if (c < 0xac00 || c > 0xd7a3) return w + b; return w + ((c - 0xac00) % 28 ? a : b); }
+
+const HEROES = [
+  { n: '곰', k: ['곰'], look: '남색 교복 재킷을 입은 통통한 갈색 곰. 둥근 귀, 작고 까만 눈' },
+  { n: '호랑이', k: ['호랑이'], look: '빨간 넥타이를 맨 주황색 호랑이. 굵은 검은 줄무늬, 큰 앞니' },
+  { n: '고양이', k: ['고양이'], look: '노란 목도리를 두른 회색 줄무늬 고양이. 큰 초록 눈' },
+  { n: '강아지', k: ['강아지', '댕댕이'], look: '파란 야구 모자를 쓴 흰색 강아지. 처진 귀, 까만 코' },
+  { n: '펭귄', k: ['펭귄'], look: '빨간 나비넥타이를 한 통통한 펭귄. 노란 부리, 짧은 날개' },
+  { n: '판다', k: ['판다', '팬더'], look: '초록 멜빵바지를 입은 판다. 눈가의 검은 무늬, 둥근 배' },
+  { n: '토끼', k: ['토끼'], look: '분홍 후드티를 입은 흰 토끼. 긴 귀 한쪽이 접혀 있다' },
+  { n: '햄스터', k: ['햄스터'], look: '작은 은색 왕관을 쓴 황금색 햄스터. 볼이 빵빵하다' },
+  { n: '문어', k: ['문어'], look: '둥근 안경을 쓴 보라색 문어. 다리 여덟 개, 동그란 머리' },
+  { n: '기린', k: ['기린'], look: '흰 농구 유니폼을 입은 기린. 긴 목, 갈색 얼룩무늬' },
+  { n: '공룡', k: ['공룡', '티라노'], look: '노란 안전모를 쓴 초록색 아기 티라노사우루스. 짧은 앞발' },
+  { n: '로봇', k: ['로봇'], look: '둥근 머리에 파란 눈이 빛나는 흰색 소형 로봇. 가슴에 빨간 버튼 하나' },
+  { n: '외계인', k: ['외계인'], look: '은색 우주복을 입은 연두색 외계인. 큰 검은 눈, 더듬이 두 개' },
+  { n: '카피바라', k: ['카피바라'], look: '머리에 귤을 얹은 갈색 카피바라. 졸린 눈, 네모난 코' },
+  { n: '수달', k: ['수달'], look: '빨간 스카프를 맨 갈색 수달. 반짝이는 눈, 작은 앞발' },
+  { n: '닭', k: ['닭이', '닭은', '닭 ', '병아리'], look: '체크무늬 앞치마를 두른 흰 닭. 빨간 볏' },
+  { n: '돼지', k: ['돼지가', '돼지는', '돼지 ', '아기 돼지'], look: '노란 우비를 입은 분홍 돼지. 동그란 코, 말린 꼬리' },
+  { n: '원숭이', k: ['원숭이'], look: '헤드폰을 목에 건 갈색 원숭이. 긴 꼬리, 큰 귀' },
+  { n: '상어', k: ['상어'], look: '넥타이를 맨 파란 상어. 두 발로 서 있고 이빨을 드러내며 웃는다' },
+  { n: '할머니', k: ['할머니'], look: '꽃무늬 조끼를 입은 만화풍 할머니. 은색 파마머리, 동그란 안경' },
+];
+const PLACES = [
+  { n: '부엌', k: ['부엌', '주방'], d: '불 꺼진 부엌. 가스레인지 불빛만 켜져 있다' },
+  { n: '교실', k: ['교실', '학교'], d: '햇빛이 드는 교실. 나무 책상과 초록 칠판' },
+  { n: '급식실', k: ['급식'], d: '식판이 줄지어 놓인 학교 급식실' },
+  { n: '편의점', k: ['편의점'], d: '밤의 편의점. 환한 형광등, 줄지어 선 진열대' },
+  { n: '지하철', k: ['지하철', '전철'], d: '사람이 드문 지하철 객차 안' },
+  { n: '사무실', k: ['사무실', '회사'], d: '칸막이 책상이 늘어선 사무실' },
+  { n: '전통 시장', k: ['시장'], d: '천막과 좌판이 늘어선 북적이는 전통 시장' },
+  { n: '한강 공원', k: ['한강', '공원'], d: '잔디밭과 강이 보이는 도심 공원' },
+  { n: '바닷가', k: ['바닷가', '바다', '해변'], d: '파도가 잔잔한 모래 해변' },
+  { n: '캠핑장', k: ['캠핑'], d: '숲속 캠핑장. 텐트와 모닥불' },
+  { n: '찜질방', k: ['찜질방', '목욕탕'], d: '따뜻한 조명의 찜질방. 나무 바닥과 양머리 수건' },
+  { n: '노래방', k: ['노래방'], d: '미러볼이 도는 작은 노래방' },
+  { n: '체육관', k: ['체육관', '헬스장'], d: '넓은 실내 체육관. 반짝이는 마룻바닥' },
+  { n: '씨름판', k: ['씨름'], d: '둥근 모래판이 있는 씨름 경기장. 관중석이 꽉 찼다' },
+  { n: '농구장', k: ['농구'], d: '조명이 환한 실내 농구장' },
+  { n: '공연 무대', k: ['무대', '콘서트'], d: '화려한 조명이 쏟아지는 공연 무대' },
+  { n: '라디오 부스', k: ['라디오'], d: '마이크와 헤드폰이 놓인 라디오 방송 부스' },
+  { n: '홈쇼핑 스튜디오', k: ['홈쇼핑'], d: '밝고 반짝이는 홈쇼핑 스튜디오. 상품이 놓인 진열대' },
+  { n: '퀴즈쇼 스튜디오', k: ['퀴즈'], d: '어두운 퀴즈쇼 스튜디오. 버저가 놓인 단상에 조명이 떨어진다' },
+  { n: '우주 정거장', k: ['우주'], d: '창밖으로 지구가 보이는 우주 정거장 안. 물건이 둥둥 떠 있다' },
+  { n: '옥상', k: ['옥상'], d: '빌딩 옥상. 뒤로 도시 풍경이 펼쳐진다' },
+];
+const TIMES = [
+  { n: '새벽 2시', k: ['새벽'] }, { n: '아침', k: ['아침'] }, { n: '한낮', k: ['한낮', '점심', '대낮'] },
+  { n: '노을 질 무렵', k: ['노을', '저녁', '해 질'] }, { n: '깊은 밤', k: ['밤', '야식'] },
+];
+const LOOKS = [
+  { id: '3d', n: '3D 애니메이션', d: '극장용 3D 애니메이션 느낌. 부드러운 조명, 선명한 색' },
+  { id: 'clay', n: '클레이 인형', d: '손으로 빚은 클레이 인형 스톱모션 느낌. 지문 자국이 보이는 질감' },
+  { id: '2d', n: '2D 만화', d: '굵은 선과 밝은 색의 2D 만화 느낌' },
+  { id: 'mini', n: '미니어처', d: '작은 모형 세트를 가까이서 찍은 미니어처 느낌. 얕은 심도' },
+  { id: 'film', n: '영화 같은 실사', d: '영화처럼 사실적인 실사 느낌. 자연스러운 조명과 깊이감' },
+  { id: 'vhs', n: '90년대 비디오', d: '90년대 비디오테이프 화질. 살짝 번진 색, 어안 렌즈' },
+];
+// 맛(장르). 공개 이름은 장르명만 쓴다.
+const GENRES = [
+  { id: 'skit', n: '콩트·상황극', s: '들키고, 꼬이고, 뒤집힌다', look: '3d',
+    act: '시트콤처럼 표정과 몸짓을 크게 한다. 반전의 순간에 잠깐 멈칫한다',
+    cam: ['정면에서 고정해 찍다가 끝에 주인공 얼굴로 빠르게 다가간다', '주인공의 놀란 얼굴을 가까이 잡는다', '멀리서 전체를 보여 주다가 마지막에 얼굴을 가까이 잡는다'],
+    snd: '상황에 맞는 효과음. 끝에 관객 웃음소리. 음악은 아주 작게', say: '놀란 목소리로 말한다',
+    ex: [['펭귄 알바가 편의점에서 손님 몰래 삼각김밥 먹다가 사장님과 눈이 마주침', '서비스입니다'], ['곰이 새벽에 부엌에서 몰래 라면 끓이다 걸림', '딱 한 입만'], ['로봇이 교실에서 틀린 답을 자신 있게 발표하다 선생님께 혼남', '모르면 모른다고 할게요']] },
+  { id: 'eng', n: '영어 콩트', s: '대사는 영어로, 억양은 과하게', look: '3d', en: true,
+    act: '미국 시트콤처럼 과장된 손짓과 표정. 자신감이 넘친다',
+    cam: ['허리 위를 잡은 정면 샷. 말할 때 살짝 다가간다', '상대 반응과 주인공 얼굴을 번갈아 가까이 잡는다', '주인공 얼굴을 가까이 잡고 끝에 카메라를 향해 윙크'],
+    snd: '밝은 시트콤 음악을 작게. 끝에 관객 박수', say: '과장된 억양의 영어로 말한다',
+    ex: [['호랑이가 교실에서 영어 인사만 백 번 연습하다가 원어민 선생님을 만나 얼어붙음', 'I am fine, thank you, and you?'], ['카피바라가 한강 공원에서 길을 묻는 외국인에게 손짓 발짓으로 설명', 'Go straight, and... just go!'], ['수달이 홈쇼핑에서 영어로 조개를 판다', 'Oh my god, unbelievable!']] },
+  { id: 'shop', n: '홈쇼핑', s: '놀라지 마세요, 지금부터입니다', look: '3d',
+    act: '쇼호스트처럼 카메라를 똑바로 보고 상품을 들어 보인다. 말이 빠르고 손동작이 크다',
+    cam: ['정면 중간 샷에서 상품 쪽으로 천천히 다가간다', '상품을 아주 가까이 잡았다가 주인공 얼굴로 올라간다', '스튜디오 전체가 보이게 뒤로 물러난다'],
+    snd: '경쾌한 홈쇼핑 배경 음악. 주문 전화벨 소리', say: '들뜬 쇼호스트 목소리로 말한다',
+    ex: [['호랑이 쇼호스트가 홈쇼핑에서 곶감을 팔다가 자기가 무서워서 도망', '놀라지 마세요'], ['햄스터가 홈쇼핑에서 해바라기씨를 팔다가 방송 중에 다 먹어 버림', '매진입니다'], ['문어 쇼호스트가 홈쇼핑에서 장갑을 여덟 짝 묶음으로 판매', '지금 바로 전화 주세요']] },
+  { id: 'power', n: '천하장사 먹방', s: '크게, 웅장하게, 맛있게', look: '3d',
+    act: '동작이 크고 힘이 넘친다. 먹을 때는 눈을 감고 온몸으로 감탄한다',
+    cam: ['아래에서 올려다보는 웅장한 구도로 천천히 다가간다', '음식을 아주 가까이, 느린 화면으로 잡는다', '주인공 주위를 반 바퀴 돌며 찍는다'],
+    snd: '웅장한 북소리. 씹는 소리와 감탄사', say: '우렁찬 목소리로 외친다',
+    ex: [['곰이 씨름판에서 상대를 넘기자마자 거대한 돈가스를 한입에 먹음', '이 맛이야'], ['돼지 장사가 전통 시장에서 호떡 백 개 먹기에 도전', '한 판 더'], ['공룡이 캠핑장에서 통구이를 뜯다가 앞발이 짧아 입에 안 닿음', '누가 좀 먹여 줘']] },
+  { id: 'sports', n: '스포츠 중계', s: '해설 목소리와 느린 화면', look: '3d', narr: true,
+    act: '실제 경기처럼 진지하게 움직인다. 결정적인 순간은 느린 화면으로 다시 보여 준다',
+    cam: ['중계 카메라처럼 옆에서 따라가며 찍는다', '결정적인 순간을 느린 화면으로 가까이 잡는다', '경기장 전체를 높은 곳에서 잡고 끝에 주인공 얼굴로'],
+    snd: '관중 함성과 휘슬 소리. 차분하고 단호한 해설 목소리', say: '해설자가 차분하고 단호하게 말한다',
+    ex: [['기린 선수가 농구장에서 덩크하려다 골대에 목이 걸림', '키가 큰 게 다가 아닙니다'], ['펭귄이 체육관에서 100미터 달리기에 나가 배로 미끄러져 1등', '이건 반칙이 아닙니다'], ['문어가 농구장에서 다리 여덟 개로 혼자 수비를 다 함', '규정에는 없는 상황입니다']] },
+  { id: 'mv', n: '90년대 뮤직비디오', s: '통 큰 바지, 어안 렌즈, 단체 춤', look: 'vhs',
+    act: '90년대 댄스 가수처럼 박자에 맞춰 크게 춤춘다. 카메라를 향해 손가락을 찌른다',
+    cam: ['어안 렌즈로 아래에서 바짝 붙어 찍는다', '박자에 맞춰 화면이 빠르게 전환되고 주인공 주위를 돈다', '옆으로 미끄러지듯 이동하다가 마지막 포즈에서 멈춘다'],
+    snd: '90년대 댄스 음악풍의 빠른 비트(새로 만든 곡)', say: '박자에 맞춰 외친다',
+    ex: [['로봇이 옥상에서 90년대 춤을 추다가 배터리가 떨어져 멈춤', '충전 좀'], ['토끼 댄스팀이 지하철에서 단체 춤을 추다 내릴 역을 지나침', '여기가 어디야'], ['곰이 노래방에서 댄스곡을 부르다 마이크를 삼킬 뻔함', '한 곡 더']] },
+  { id: 'drama', n: '사연 재연 드라마', s: '아침 드라마처럼 진지하게', look: 'film',
+    act: '아침 드라마처럼 진지하고 과하게 연기한다. 충격받는 순간 고개를 천천히 돌린다',
+    cam: ['중간 샷에서 천천히 다가간다', '충격받은 얼굴로 세 번 끊어서 다가간다', '눈물 맺힌 눈을 아주 가까이 잡았다가 뒤로 물러난다'],
+    snd: '애절한 피아노 음악. 충격의 순간에 쿵 하는 효과음', say: '떨리는 목소리로 말한다',
+    ex: [['판다가 소개팅에서 대나무만 3인분 시켜 먹다가 차임', '저, 잘 먹는 게 죄인가요'], ['고양이가 라디오 부스에서 자기 사연이 읽히자 모른 척함', '제 얘기 아닌데요'], ['강아지가 주인의 가방에서 다른 강아지 털을 발견함', '이 털, 누구 거야']] },
+  { id: 'idol', n: '아이돌 직캠', s: '무대 조명, 엔딩 포즈', look: '3d', portrait: true,
+    act: '아이돌처럼 정확한 안무를 하고 마지막에 숨을 고르며 엔딩 포즈를 짓는다',
+    cam: ['주인공만 따라가는 직캠처럼 정면에서 찍는다', '안무의 포인트 동작을 가까이 잡는다', '엔딩 포즈의 얼굴을 5초 동안 가까이 잡는다'],
+    snd: '빠른 아이돌 댄스 음악풍(새로 만든 곡)과 팬들의 함성', say: '숨찬 목소리로 속삭인다',
+    ex: [['햄스터 아이돌이 무대에서 엔딩 포즈를 하다 볼에 숨긴 해바라기씨가 튀어나옴', '어, 이거 아닌데'], ['수달 아이돌이 무대에서 윙크하다 양쪽 눈이 다 감김', '다시 할게요'], ['펭귄 아이돌이 무대에서 춤추다 미끄러졌는데 안무인 척함', '원래 이런 안무예요']] },
+  { id: 'docu', n: '과학 다큐', s: '차분한 해설, 진지한 관찰', look: 'film', narr: true,
+    act: '자연 다큐의 동물처럼 자연스럽게 행동한다. 카메라를 의식하지 않는다',
+    cam: ['멀리서 망원 렌즈로 조용히 관찰한다', '손이나 물건의 움직임을 아주 가까이 잡는다', '천천히 뒤로 물러나며 넓은 풍경을 보여 준다'],
+    snd: '잔잔한 자연 다큐 음악. 낮고 차분한 해설 목소리', say: '해설자가 낮고 차분하게 말한다',
+    ex: [['고양이 우주비행사가 우주 정거장에서 라면을 끓이는데 국물이 둥둥 떠다님', '이것이 무중력입니다'], ['카피바라가 찜질방에서 세 시간째 움직이지 않음', '과학자들도 이유를 모릅니다'], ['로봇이 전통 시장에서 흥정을 배우다 과부하가 걸림', '아직 풀지 못한 문제입니다']] },
+  { id: 'quiz', n: '두뇌 서바이벌', s: '어두운 스튜디오, 째깍째깍', look: 'film',
+    act: '긴장한 표정으로 버저에 손을 올리고 있다. 정답을 외칠 때 벌떡 일어난다',
+    cam: ['어두운 스튜디오를 천천히 훑다가 주인공 앞에서 멈춘다', '버저 위의 손과 땀 맺힌 얼굴을 번갈아 가까이 잡는다', '조명이 한꺼번에 켜지고 주인공 주위를 돈다'],
+    snd: '째깍거리는 시계 소리와 긴장감 있는 음악. 버저 소리', say: '확신에 찬 목소리로 외친다',
+    ex: [['문어가 퀴즈쇼 결승에서 버저 여덟 개를 한꺼번에 누름', '정답, 전부 다요'], ['원숭이가 퀴즈쇼에서 답을 아는데 바나나를 먹느라 못 누름', '잠깐만요'], ['로봇이 퀴즈쇼에서 모르는 문제에 아무 답이나 자신 있게 말함', '확실합니다, 아마도요']] },
+];
+const EVENTS = [
+  { n: '몰래 먹다 들킴', b: ['{H} 주위를 살피며 몰래 간식을 꺼낸다', '한입 먹는 순간 뒤에서 불이 켜지고 큰 그림자가 드리운다', '{H} 간식을 입에 문 채 얼어붙었다가 어색하게 웃으며 간식을 내민다'], l: '같이 드실래요' },
+  { n: '자신만만하게 나섰다가 망신', b: ['{H} 가슴을 펴고 자신만만하게 앞으로 걸어 나온다', '보란 듯이 시작하자마자 발이 꼬여 크게 넘어진다', '{H} 아무 일 없었다는 듯 일어나 옷을 털고 엄지를 든다'], l: '계획대로야' },
+  { n: '달리기 시합의 반전', b: ['{H} 달리기 시합을 앞두고 진지하게 몸을 푼다', '출발하자마자 {H} 반대 방향으로 전속력으로 달린다', '결승선에 혼자 도착한 {H} 두 팔을 들고 좋아하다가 뒤를 돌아보고 굳는다'], l: '어, 다들 어디 갔어' },
+  { n: '첫 소개팅', b: ['{H} 꽃 한 송이를 들고 긴장한 채 자리에 앉아 있다', '상대가 오자 인사하려다 물컵을 쏟는다', '{H} 젖은 꽃을 내밀며 멋쩍게 웃는다'], l: '물을 준 꽃이에요' },
+  { n: '면접', b: ['{H} 정장 차림으로 문을 두드리고 들어온다', '자기소개를 하다가 의자가 뒤로 넘어간다', '바닥에 누운 채로 {H} 손을 번쩍 들어 말을 잇는다'], l: '저의 장점은 침착함입니다' },
+  { n: '요리 대참사', b: ['{H} 앞치마를 두르고 자신 있게 팬을 든다', '팬을 흔들자 음식이 천장까지 날아가 붙는다', '{H} 천장을 올려다보며 접시를 들고 기다린다'], l: '곧 내려올 거야' },
+  { n: '택배 상자', b: ['{H} 자기 몸보다 큰 택배 상자를 발견하고 눈이 커진다', '신나게 상자를 뜯자 안에서 더 작은 상자가 계속 나온다', '상자 더미 한가운데서 {H} 손톱만 한 물건을 들고 허탈하게 앉아 있다'], l: '이게 다야?' },
+  { n: '춤 배틀', b: ['{H} 한가운데로 나와 어깨를 풀며 상대를 노려본다', '화려하게 한 바퀴 도는 춤을 보여 준다', '마지막 포즈에서 허리를 삐끗하고 그대로 멈춘다'], l: '이게 엔딩 포즈야' },
+];
+// 미리 걸러 주는 낱말
+const RISK = [
+  { t: '실제 사람', re: /(유재석|강호동|호동이|이수근|수근이|서장훈|장훈이|김영철|영철이|이상민|김신영|신동엽|박명수|손흥민|김연아|아이유|임영웅|방탄|BTS|블랙핑크|뉴진스|페이커|일론|머스크|트럼프|대통령|국회의원|정치인|연예인|아이돌 멤버|우리 얼굴|내 얼굴|형님 얼굴)/i,
+    m: '실제 사람은 얼굴이 막히거나 엉뚱하게 나옵니다. 동물이나 로봇으로 바꾸고 말투와 소품만 살려 보세요.' },
+  { t: '캐릭터·상표', re: /(뽀로로|피카츄|포켓몬|짱구|도라에몽|미키|디즈니|마블|아이언맨|스파이더맨|엘사|겨울왕국|해리포터|마리오|키티|라이언|춘식|펭수|토토로|지브리|둘리|스타워즈|나이키|아디다스|코카콜라|맥도날드|스타벅스|삼성|애플|아이폰)/i,
+    m: '유명 캐릭터와 상표는 이름 대신 생김새로 써 주세요. 예: "빨간 모자를 쓴 콧수염 아저씨" 말고 직접 만든 주인공으로.' },
+  { t: '다치는 장면', re: /(피가|피를|총을|총으로|칼을|칼로|죽이|죽는|죽어|죽었|살인|때리|때려|폭행|주먹|싸우|싸움|전쟁|폭탄|폭발|자살|납치)/,
+    m: '다치거나 싸우는 장면은 막힐 수 있습니다. 넘어지기, 물벼락, 케이크 뒤집어쓰기 같은 몸 개그로 바꿔 보세요.' },
+  { t: '술·담배·선정적', re: /(소주|맥주|술을|술에|술 |만취|담배|흡연|마약|도박|키스|뽀뽀|섹시|야한|노출|벗고|벗는|속옷|비키니)/,
+    m: '술, 담배, 선정적인 장면은 막히거나 방송에 쓰기 어렵습니다. 식혜나 사이다, 포옹 정도로 바꿔 보세요.' },
+  { t: '어린이', re: /(아기가|아기를|어린이|초등학생|유치원|아이가|아이를|아이들|꼬마)/,
+    m: '실제처럼 보이는 어린이는 막힐 수 있습니다. 아기 동물로 바꾸면 안전합니다.' },
+  { t: '화면 속 글자', re: /(글씨|글자|자막|간판|현수막|플래카드|칠판에|적혀|써 있|쓰여|문구|로고)/,
+    m: '화면 속 글자는 깨져 나옵니다. 글자는 빼고, 필요하면 비즈 편집에서 자막으로 넣으세요.' },
+  { t: '기존 노래', re: /(노래를 부르|주제가|OST|애국가|아리랑|히트곡|트로트를 부르|랩을)/i,
+    m: '실제 노래는 쓸 수 없습니다. "신나는 트로트풍 음악"처럼 분위기로 적으면 새 곡이 붙습니다.' },
+  { t: '뉴스처럼 속이기', re: /(뉴스 속보|속보|기자회견|앵커)/,
+    m: '진짜 뉴스처럼 보이는 영상은 조심해야 합니다. 동물 앵커처럼 누가 봐도 장난인 설정으로 가세요.' },
+];
+
+const state = { genre: 'skit', mode: 'quick', beats: null, premise: '', lines: ['', '', ''], names: {} };
+
+// ---------- 화면 채우기 ----------
+function fillSelect(sel, items, first) {
+  sel.innerHTML = (first ? `<option value="">${first}</option>` : '') + items.map(i => `<option value="${i.id || i.n}">${i.n}</option>`).join('');
+}
+fillSelect($('#oHero'), HEROES, '알아서'); fillSelect($('#oPlace'), PLACES, '알아서'); fillSelect($('#oTime'), TIMES, '상관없음'); fillSelect($('#oLook'), LOOKS);
+fillSelect($('#pkHero'), HEROES); fillSelect($('#pkPlace'), PLACES); fillSelect($('#pkEvent'), EVENTS);
+
+function readNames() {
+  // 주소 끝에 #names=skit:이름,eng:이름 을 붙이면 카드에 이름표가 붙는다. 서버로 가지 않는 부분이다.
+  try {
+    const m = decodeURIComponent(location.hash).match(/names=([^&]+)/);
+    if (m) { const o = {}; m[1].split(',').forEach(p => { const [k, v] = p.split(':'); if (k && v) o[k.trim()] = v.trim(); }); state.names = o; try { localStorage.setItem('names', JSON.stringify(o)); } catch (e) {} }
+    else if (/names=?$/.test(location.hash)) { try { localStorage.removeItem('names'); } catch (e) {} }
+    else { try { state.names = JSON.parse(localStorage.getItem('names') || '{}'); } catch (e) {} }
+  } catch (e) {}
+}
+function drawGenres() {
+  const box = $('#genres'); box.innerHTML = '';
+  GENRES.forEach(g => {
+    const b = el('button', { class: 'genre', type: 'button', 'aria-pressed': g.id === state.genre }, `${state.names[g.id] ? `<i>${esc(state.names[g.id])}</i>` : ''}<b>${g.n}</b><span>${g.s}</span>`);
+    b.onclick = () => setGenre(g.id);
+    box.appendChild(b);
+  });
+}
+function G() { return GENRES.find(g => g.id === state.genre); }
+function setGenre(id) {
+  state.genre = id; const g = G();
+  $('#oLook').value = g.look; $('#oRatio').value = g.portrait ? '세로' : '가로';
+  drawGenres(); drawExamples(); if (!$('#board').hidden) render();
+}
+function drawExamples() {
+  const box = $('#examples'); box.innerHTML = '';
+  G().ex.forEach(([t, l]) => { const c = el('button', { class: 'chip', type: 'button' }, esc(t)); c.onclick = () => { $('#idea').value = t; $('#lastline').value = l || ''; check(t); $('#idea').focus(); }; box.appendChild(c); });
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  state.mode = t.dataset.tab;
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t));
+  ['quick', 'pick', 'ask'].forEach(m => $('#p-' + m).hidden = m !== state.mode);
+  if (state.mode === 'ask' && !ask.started) askStart();
+});
+$('#bigBtn').onclick = () => { const on = document.body.classList.toggle('big'); $('#bigBtn').textContent = on ? '보통 크기' : '크게 보기'; };
+
+// ---------- 낱말 알아듣기 ----------
+function detect(list, text) {
+  let best = null, pos = 1e9;
+  list.forEach(it => it.k.forEach(k => { const i = text.indexOf(k); if (i >= 0 && i < pos) { pos = i; best = it; } }));
+  return best;
+}
+function check(text) {
+  const box = $('#warns'); box.innerHTML = '';
+  RISK.forEach(r => { const m = text.match(r.re); if (m) box.appendChild(el('div', { class: 'warn' }, `<b>${r.t}</b> "${esc(m[0])}" · ${r.m}`)); });
+  if (text.length > 140) box.appendChild(el('div', { class: 'warn' }, '<b>너무 긺</b> · 한 편에는 한 가지 일만 들어갑니다. 처음, 사건, 결말 세 마디로 줄여 보세요.'));
+  return box.children.length;
+}
+$('#idea').addEventListener('input', e => check(e.target.value));
+function splitBeats(t) {
+  let parts = t.split(/\s*(?:→|->|=>|\/|\n|;|,\s|그러다가|그러다|그런데|결국|마지막에는|마지막엔|마지막에)\s*/).map(s => s.trim()).filter(Boolean);
+  if (parts.length >= 3) return [parts[0], parts.slice(1, -1).join(', '), parts[parts.length - 1]];
+  return null;
+}
+
+// ---------- 프롬프트 조립 ----------
+function build() {
+  const g = G(), series = $('#oSeries').checked, n = series ? 3 : 1;
+  const len = $('#oLen').value, ratio = $('#oRatio').value;
+  const hero = HEROES.find(h => h.n === $('#oHero').value), place = PLACES.find(p => p.n === $('#oPlace').value);
+  const time = $('#oTime').value, look = LOOKS.find(l => l.id === $('#oLook').value) || LOOKS[0];
+  const same = series ? ' 세 편 모두 같은 얼굴, 같은 옷.' : '';
+  const useRef = $('#oRef').checked;
+  const heroLine = useRef ? `주인공: 함께 넣은 그림 속 캐릭터 그대로. 생김새와 옷을 바꾸지 않는다.`
+    : hero ? `주인공: ${hero.look}.${same}` : `주인공: 이야기 속 주인공.${same}`;
+  const placeLine = place ? `장소: ${time ? time + ', ' : ''}${place.d}.` : (time ? `때: ${time}.` : '');
+  const common = [`그림체: ${look.d}.`, heroLine, placeLine].filter(Boolean);
+  const H = hero ? josa(hero.n, '이', '가') : '주인공이';
+  const ord = ['첫 번째', '두 번째', '세 번째'];
+  const roleNoBeat = [
+    '이 편은 이야기의 앞부분만이다. 장소 전체가 먼저 보이고 주인공이 등장해 일을 시작한다. 사건은 아직 터지지 않고, 터지기 직전에 끝난다.',
+    '이 편은 사건이 터지는 순간만이다. 앞부분은 이미 지나갔으니 다시 보여 주지 않고, 사건이 벌어지는 장면에서 바로 시작한다. 주인공의 표정이 크게 바뀐다.',
+    '이 편은 사건이 끝난 뒤만이다. 앞의 일은 다시 보여 주지 않고, 사건 직후의 모습에서 바로 시작한다. 주인공의 반응과 마무리를 보여 주고, 마지막 2초는 얼굴을 가까이 잡는다.'];
+  const roleBeat = ['장소 전체가 먼저 보이고 주인공이 등장한다.', '일이 점점 커지고 주인공의 표정이 크게 바뀐다.', '마지막 2초는 주인공 얼굴을 가까이 잡고 끝난다.'];
+  const cuts = [];
+  for (let i = 0; i < n; i++) {
+    const L = [];
+    L.push(series ? `${len} 영상. 세 편으로 이어지는 이야기 가운데 ${ord[i]} 편.` : `${len} 영상 한 편.`);
+    const scene = !series ? (state.beats ? state.beats.join('. 그다음 ') + '.' : state.premise + '. 처음, 사건, 결말이 차례로 보인다.')
+      : state.beats ? `${state.beats[i].replace(/\{H\}/g, H)}. ${roleBeat[i]}`
+      : `이야기 전체는 이렇다. ${state.premise}. ${roleNoBeat[i]}`;
+    const line = (series ? state.lines[i] || '' : state.lines.find(Boolean) || '').trim();
+    const sayLine = line ? `${g.narr ? '해설' : '대사'}: ${g.narr ? '' : '주인공이 '}${g.say}: ${line}`
+      : g.narr ? `해설: ${g.say.replace('말한다', '한 문장으로 상황을 설명한다')}. 주인공은 말하지 않는다.`
+      : `대사: 없음. 표정과 몸짓으로만 보여 준다.`;
+    cuts.push({ head: L[0], common, rest: [
+      `장면: ${scene.replace(/\{H\}/g, H).replace(/\.\./g, '.')}`,
+      `연기: ${g.act}.`,
+      `카메라: ${g.cam[series ? i : 0]}.`,
+      sayLine + (g.en && line ? ' (영어로 말한다)' : ''),
+      `소리: ${g.snd}.`,
+      `지킬 것: 화면에 글자, 자막, 로고를 넣지 않는다. 물건 포장에도 글자와 상표가 없다. 주인공의 얼굴과 옷은 처음부터 끝까지 같다. 실제 사람이나 유명 캐릭터를 닮게 그리지 않는다.`,
+    ] });
+  }
+  return { cuts, len, ratio, hero, place, g, look, series };
+}
+const cutText = c => [c.head, ...c.common, ...c.rest].join('\n');
+function render() {
+  const r = build(); state.last = r;
+  const box = $('#cuts'); box.innerHTML = ''; box.classList.toggle('one', !r.series);
+  r.cuts.forEach((c, i) => {
+    const d = el('div', { class: 'cut' });
+    const txt = cutText(c);
+    d.innerHTML = `<h3>${r.series ? (i + 1) + '편 · ' + ['시작', '사건', '결말'][i] : '한 편'}<span>${txt.length}자</span></h3><pre>${esc(c.head)}\n<mark>${esc(c.common.join('\n'))}</mark>\n${esc(c.rest.join('\n'))}</pre>`;
+    const b = el('button', { class: 'copy', type: 'button' }, '복사');
+    b.onclick = () => copy(txt, b, '복사');
+    d.appendChild(b); box.appendChild(d);
+  });
+  $('#heard').textContent = `주인공 ${r.hero ? r.hero.n : '알아서'} · 장소 ${r.place ? r.place.n : '알아서'} · ${r.g.n}`;
+  $('#set').innerHTML = `<span>비즈에서 맞출 것</span><span>길이 <b>${r.len}</b></span><span>화면 <b>${r.ratio} 모드</b></span>${$('#oRef').checked ? '<span><b>소재</b>에 주인공 그림 넣기</span>' : ''}`;
+  $('#copyAll').hidden = !r.series;
+  $('#board').hidden = false;
+}
+function copy(text, btn, label) {
+  const done = () => { btn.classList.add('done'); btn.textContent = '복사됨'; setTimeout(() => { btn.classList.remove('done'); btn.textContent = label; }, 1600); };
+  const fallback = () => { const t = el('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = 0; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} t.remove(); done(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+function show() { render(); $('#board').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+['oHero', 'oPlace', 'oTime', 'oLook', 'oLen', 'oRatio', 'oSeries', 'oRef'].forEach(id => $('#' + id).addEventListener('change', () => { if (!$('#board').hidden) render(); }));
+
+// ---------- 한 줄 상상 ----------
+$('#goQuick').onclick = () => {
+  const t = $('#idea').value.trim().replace(/[.。]+$/, '');
+  if (!t) { $('#idea').focus(); return; }
+  check(t);
+  const h = detect(HEROES, t), p = detect(PLACES, t), tm = detect(TIMES, t);
+  $('#oHero').value = h ? h.n : ''; $('#oPlace').value = p ? p.n : ''; $('#oTime').value = tm ? tm.n : '';
+  state.premise = t; state.beats = splitBeats(t);
+  state.lines = ['', '', $('#lastline').value.trim()];
+  show();
+};
+$('#idea').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#goQuick').click(); });
+
+// ---------- 골라 담기 ----------
+function goPick() {
+  const ev = EVENTS.find(e => e.n === $('#pkEvent').value);
+  $('#oHero').value = $('#pkHero').value; $('#oPlace').value = $('#pkPlace').value;
+  state.beats = ev.b.slice(); state.premise = ev.n; state.lines = ['', '', ev.l];
+  $('#warns').innerHTML = '';
+  show();
+}
+$('#goPick').onclick = goPick;
+$('#dice').onclick = () => { $('#pkHero').value = pick(HEROES).n; $('#pkPlace').value = pick(PLACES).n; $('#pkEvent').value = pick(EVENTS).n; goPick(); };
+
+// ---------- 묻고 답하기 ----------
+const ASK = [
+  { key: 'hero', q: '누가 나와? 실제 사람 말고, 동물이나 로봇으로.', chips: () => HEROES.slice(0, 12).map(h => h.n) },
+  { key: 'place', q: '어디서 벌어지는 일이야?', chips: () => PLACES.slice(0, 12).map(p => p.n) },
+  { key: 'b1', q: '처음에 뭘 하고 있어?', chips: () => ['몰래 간식을 꺼낸다', '자신만만하게 걸어 나온다', '열심히 연습하고 있다', '꾸벅꾸벅 졸고 있다'] },
+  { key: 'b2', q: '그러다 무슨 일이 터져?', chips: () => ['누군가에게 들킨다', '크게 넘어진다', '물건이 와르르 쏟아진다', '갑자기 불이 꺼진다'] },
+  { key: 'b3', q: '마지막은 어떻게 끝나?', chips: () => ['아무 일 없던 척한다', '어색하게 웃으며 엄지를 든다', '그대로 얼어붙는다', '모두가 박수를 친다'] },
+  { key: 'line', q: '마지막에 한마디 한다면? 없으면 "알아서 해 줘".', chips: () => ['계획대로야', '딱 한 입만', '이게 다야?', '다시 할게요'] },
+];
+const ask = { i: 0, a: {}, started: false };
+function askStart() { ask.i = 0; ask.a = {}; ask.started = true; $('#chat').innerHTML = ''; $('#answerbox').hidden = false; askShow(); }
+function askShow() {
+  const s = ASK[ask.i];
+  $('#chat').appendChild(el('div', { class: 'q' }, esc(s.q)));
+  const box = $('#askChips'); box.innerHTML = '';
+  s.chips().forEach(c => { const b = el('button', { class: 'chip', type: 'button' }, esc(c)); b.onclick = () => askAnswer(c); box.appendChild(b); });
+  $('#askInput').value = ''; $('#askInput').focus();
+}
+function askAnswer(v) {
+  const s = ASK[ask.i]; ask.a[s.key] = v;
+  $('#chat').appendChild(el('div', { class: 'a' }, esc(v || '알아서 해 줘')));
+  if (v) check(Object.values(ask.a).join(' '));
+  ask.i++;
+  if (ask.i < ASK.length) return askShow();
+  $('#answerbox').hidden = true;
+  $('#chat').appendChild(el('div', { class: 'q' }, '충분히 물어봤어. 이제 칠판에 적을게.'));
+  const a = ask.a, h = detect(HEROES, a.hero || ''), p = detect(PLACES, a.place || '');
+  $('#oHero').value = h ? h.n : ''; $('#oPlace').value = p ? p.n : '';
+  const who = h ? '{H}' : (a.hero ? josa(a.hero, '이', '가') : '주인공이');
+  const where = !p && a.place ? a.place + '에서 ' : '';
+  state.beats = [`${where}${who} ${a.b1 || '평소처럼 지내고 있다'}`, a.b2 ? `그러다 ${a.b2}` : '그러다 예상하지 못한 일이 터진다', a.b3 ? `마지막에 ${a.b3}` : `${who} 어색하게 웃으며 마무리한다`];
+  state.premise = state.beats.join(', '); state.lines = ['', '', a.line || ''];
+  show();
+}
+$('#askSend').onclick = () => { const v = $('#askInput').value.trim(); if (v) askAnswer(v); };
+$('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#askSend').click(); });
+$('#askSkip').onclick = () => askAnswer('');
+$('#askReset').onclick = askStart;
+
+// ---------- 묶음 복사 ----------
+$('#copyAll').onclick = e => copy(state.last.cuts.map((c, i) => `[${i + 1}편]\n${cutText(c)}`).join('\n\n'), e.target, '세 편 한꺼번에 복사');
+$('#copyMeta').onclick = e => {
+  const r = state.last;
+  const meta = `너는 영상 생성 AI에 넣을 프롬프트를 쓰는 전문가야. 아래 초안을 더 생생하게 다듬어 줘.\n\n규칙\n- ${r.series ? '세 편을 각각 따로, 편마다 바로 복사할 수 있게 써 줘.' : '한 편으로 써 줘.'} 한 편은 ${r.len}이고 한 가지 일만 일어나.\n- 그림체, 주인공, 장소 줄은 ${r.series ? '세 편에 글자 하나 바꾸지 말고 똑같이 넣어 줘.' : '그대로 둬.'}\n- 장면은 시간 순서대로 구체적인 움직임으로 써 줘. 대사는 따옴표 없이 "말한다: 대사" 꼴로, 한 편에 한 문장만.\n- 실제 사람, 유명 캐릭터, 상표, 기존 노래, 화면 속 글자는 넣지 마.\n- 설명은 붙이지 말고 프롬프트만 써 줘.\n\n초안\n${r.cuts.map((c, i) => `[${i + 1}편]\n${cutText(c)}`).join('\n\n')}`;
+  copy(meta, e.target, 'AI에게 더 다듬어 달라고 하기'); $('#metaHint').hidden = false;
+};
+
+readNames(); drawGenres(); drawExamples(); $('#oLook').value = G().look;
+</script>
+</body>
+</html>
